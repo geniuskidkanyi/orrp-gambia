@@ -1,0 +1,89 @@
+{
+  "protocol": "orrp/1.2",
+  "hash_algorithm": "sha256",
+  "domain_separators": {
+    "router": "ORRP-V1:RTR:",
+    "access_point": "ORRP-V1:AP:",
+    "binding": "ORRP-V1:BIND:"
+  },
+  "vectors": [
+    {
+      "id": "rtr-mikrotik-canonical",
+      "asset_type": "ROUTER",
+      "notes": "Standard MikroTik RouterOS 7 gateway using board serial and factory orig-mac-address.",
+      "input": {
+        "board_serial": "HGD09ABC123",
+        "factory_base_mac": "58:04:4f:08:06:33",
+        "broadcast_ssid": "KonektFi-Serrekunda",
+        "site_nonce": "site_gm_001"
+      },
+      "canonical": {
+        "device_preimage": "ORRP-V1:RTR:HGD09ABC123:58:04:4f:08:06:33",
+        "binding_preimage": "ORRP-V1:BIND:57df4e8c1b9a20d4f6e831c2a5b7904d3e2f1a0b8c7d6e5f4a3b2c1d0e9f8a7b:KonektFi-Serrekunda:site_gm_001"
+      },
+      "expected": {
+        "device_hash_format": "sha256:<64-hex-chars>",
+        "binding_hash_format": "sha256:<64-hex-chars>",
+        "must_equal_vector_id": "rtr-mikrotik-dirty-formatting"
+      }
+    },
+    {
+      "id": "rtr-mikrotik-dirty-formatting",
+      "asset_type": "ROUTER",
+      "notes": "Verifies uppercase serial, whitespace stripping, and MAC delimiter normalization.",
+      "input": {
+        "board_serial": "  hgd09abc123 \n",
+        "factory_base_mac": "58-04-4F-08-06-33",
+        "broadcast_ssid": "  KonektFi-Serrekunda  ",
+        "site_nonce": "site_gm_001"
+      },
+      "expected": {
+        "normalized_serial": "HGD09ABC123",
+        "normalized_mac": "58:04:4f:08:06:33",
+        "device_hash_matches_id": "rtr-mikrotik-canonical"
+      }
+    },
+    {
+      "id": "ap-downstream-ssid-drift",
+      "asset_type": "ACCESS_POINT",
+      "notes": "Verifies that an unauthorized SSID change alters binding_hash while preserving device_hash.",
+      "parent_router_hash_ref": "rtr-mikrotik-canonical",
+      "baseline": {
+        "burned_in_mac": "d8:47:32:11:22:33",
+        "oui": "d8:47:32",
+        "broadcast_ssid": "Bakau-Shop-WiFi",
+        "site_nonce": "site_gm_002"
+      },
+      "observed": {
+        "burned_in_mac": "D8-47-32-11-22-33",
+        "oui": "d8:47:32",
+        "broadcast_ssid": "Free-Market-WiFi",
+        "site_nonce": "site_gm_002"
+      },
+      "expected": {
+        "device_hash_unchanged": true,
+        "binding_hash_changed": true,
+        "alert_type": "RELOCATION_ALERT"
+      }
+    },
+    {
+      "id": "clone-conflict-check",
+      "asset_type": "ROUTER",
+      "notes": "Identical device_hash reported across two ASNs within the same window must trigger review.",
+      "input": {
+        "board_serial": "HE901XYZ456",
+        "factory_base_mac": "48:a9:8a:10:20:30",
+        "asn_a": "AS37578",
+        "asn_b": "AS328312"
+      },
+      "expected": {
+        "conflict_code": "POSSIBLE_CLONE",
+        "status": "DISPUTED_REVIEW"
+      }
+    }
+  ],
+  "signing_fixture": {
+    "algorithm": "Ed25519",
+    "note": "Replace placeholder digests in CI with outputs computed by your language test runner so no hardcoded synthetic hashes drift from the preimage."
+  }
+}

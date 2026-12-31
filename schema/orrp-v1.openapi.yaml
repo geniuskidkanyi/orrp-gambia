@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: Open Router & Access Point Registry Protocol (ORRP) Federation API
+  version: 0.1.0-draft
+  description: Tier 1 REST and webhook contract for peer-to-peer router and access point claims.
+servers:
+  - url: https://api.konektfi.gm
+    description: Reference Gambian federation node (replace with any peer host)
+components:
+  securitySchemes:
+    OrppEd25519:
+      type: apiKey
+      in: header
+      name: X-ORRP-Signature
+      description: Detached Ed25519 signature paired with X-ORRP-Platform, X-ORRP-Timestamp, and X-ORRP-Nonce.
+  schemas:
+    AssetType:
+      type: string
+      enum: [ROUTER, ACCESS_POINT]
+    EventType:
+      type: string
+      enum: [REGISTER, UPDATE, STOLEN, TRANSFER, LEGACY_REGISTER, RELOCATION_ALERT, COLLISION_ALERT]
+    RegistryEvent:
+      type: object
+      required: [event_id, protocol, event_type, asset_type, device_hash, issuer_platform, timestamp, signature]
+      properties:
+        event_id: { type: string, example: evt_01JGVA2P9R7X }
+        protocol: { type: string, example: orrp/0.1-draft }
+        event_type: { $ref: "#/components/schemas/EventType" }
+        asset_type: { $ref: "#/components/schemas/AssetType" }
+        device_hash: { type: string, example: "sha256:71c4a902..." }
+        parent_router_hash: { type: [string, "null"], example: "sha256:8e14c3b9..." }
+        binding_hash: { type: [string, "null"], example: "sha256:2a90f7d1..." }
+        issuer_platform: { type: string, example: konektfi.gm }
+        prev_event_hash: { type: [string, "null"] }
+        timestamp: { type: string, format: date-time }
+        signature: { type: string, example: "ed25519:3f91c0e8..." }
+    CheckAndClaimRequest:
+      type: object
+      required: [asset_type, device_hash, binding_hash, issuer_platform, timestamp, signature]
+      properties:
+        asset_type: { $ref: "#/components/schemas/AssetType" }
+        device_hash: { type: string }
+        parent_router_hash: { type: [string, "null"] }
+        binding_hash: { type: string }
+        issuer_platform: { type: string }
+        timestamp: { type: string, format: date-time }
+        signature: { type: string }
+    ConflictResponse:
+      type: object
+      required: [code, status, owner_platform, dispute_id]
+      properties:
+        code: { type: string, enum: [HARDWARE_CLAIMED, STOLEN_LOCK, POSSIBLE_CLONE] }
+        status: { type: string, enum: [ACTIVE, STOLEN, DISPUTED_REVIEW] }
+        owner_platform: { type: string, example: konektfi.gm }
+        dispute_id: { type: string, example: dsp_01JGVBC4T1 }
+    CollisionAlertWebhook:
+      type: object
+      required: [event_id, device_hash, detecting_platform, reason, observed_at, asn, region_hint]
+      properties:
+        event_id: { type: string }
+        device_hash: { type: string }
+        detecting_platform: { type: string }
+        reason: { type: string, enum: [ONBOARDING_BLOCKED, STOLEN_AP_DETECTED, POSSIBLE_CLONE] }
+        observed_at: { type: string, format: date-time }
+        asn: { type: string, example: AS37578 }
+        region_hint: { type: string, example: GM-W }
+paths:
+  /api/v1/p2p/registry/check_and_claim:
+    post:
+      summary: Verify a router or AP fingerprint and claim if unclaimed
+      security: [{ OrppEd25519: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckAndClaimRequest" }
+      responses:
+        "201":
+          description: Claimed and appended to the federation log
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistryEvent" }
+        "409":
+          description: Active claim or stolen lock held by another peer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConflictResponse" }
+  /api/v1/p2p/registry/events:
+    post:
+      summary: Publish a signed lifecycle event (STOLEN, TRANSFER, UPDATE, LEGACY_REGISTER)
+      security: [{ OrppEd25519: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegistryEvent" }
+      responses:
+        "202":
+          description: Event accepted for peer verification and gossip
