@@ -69,5 +69,4 @@ Under the **Gam Hotspot Association**, this specification is currently in draft 
 
 | Platform | Domain | Status |
 | :--- | :--- | :--- |
-| **Gam Hotspot Association** | `association.gm` | Working Group Convenor |
 | *Your Platform Here* | *`yourdomain.gm`* | *Open PR to join* |
